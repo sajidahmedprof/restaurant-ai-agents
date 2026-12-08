@@ -1,0 +1,377 @@
+{% comment %} <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spice & Hearth — Order Assistant</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #faf7f2; display: flex; justify-content: center; align-items: center; height: 100vh; }
+    .app { width: 100%; max-width: 450px; height: 640px; background: #fff; border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.08); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #eee6dc; }
+    .top { background: #7c2d12; color: #fff; padding: 16px 20px; }
+    .top-title { font-weight: 700; font-size: 16px; }
+    .top-sub { font-size: 12px; color: #fed7aa; margin-top: 2px; }
+    .feed { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .bubble { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+    .bot { background: #f5efe6; color: #1f2937; align-self: flex-start; border-bottom-left-radius: 4px; }
+    .user { background: #c2410c; color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+    .bar { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #f0e7dc; }
+    input { flex: 1; padding: 10px 14px; border: 1px solid #d6cbbd; border-radius: 999px; font-size: 14px; outline: none; }
+    button { background: #c2410c; color: #fff; border: none; padding: 10px 18px; border-radius: 999px; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: 0.6; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="top">
+      <div class="top-title">Spice & Hearth Kitchen</div>
+      <div class="top-sub">Zara • Instant Menu & Order Assistant</div>
+    </div>
+    <div class="feed" id="feed">
+      <div class="bubble bot">Welcome to Spice & Hearth! Ask to see our veg or full menu, or tell me what you'd like to order for pickup or delivery.</div>
+    </div>
+    <form class="bar" id="form">
+      <input id="msg" placeholder="Order paneer butter masala, 2 garlic naan..." autocomplete="off" required />
+      <button id="btn" type="submit">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const sid = "order-" + Math.random().toString(36).slice(2, 9);
+    const feed = document.getElementById("feed");
+    const form = document.getElementById("form");
+    const input = document.getElementById("msg");
+    const btn = document.getElementById("btn");
+
+    function appendBubble(text, who) {
+      const el = document.createElement("div");
+      el.className = "bubble " + who;
+      el.textContent = text;
+      feed.appendChild(el);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      appendBubble(text, "user");
+      input.value = "";
+      btn.disabled = true;
+      try {
+        const r = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: sid, message: text })
+        });
+        const d = await r.json();
+        appendBubble(d.reply, "bot");
+      } catch {
+        appendBubble("Connection error. Please try again.", "bot");
+      } finally {
+        btn.disabled = false;
+        input.focus();
+      }
+    });
+  </script>
+</body>
+</html> {% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spice & Hearth Kitchen — AI Ordering & POS</title>
+  <style>
+    :root {
+      --brand: #9e2a2b;
+      --brand-dark: #7a1c1d;
+      --accent: #e09f3e;
+      --bg: #f6f4f0;
+      --card: #ffffff;
+      --text: #1f2421;
+      --muted: #666;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+    header { background: var(--brand); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: 0.3px; }
+    header small { opacity: 0.85; display: block; font-size: 12px; }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    .tab-btn.active { background: #fff; color: var(--brand); }
+    .wrap { max-width: 1200px; margin: 20px auto; padding: 0 16px; }
+    .grid-customer { display: grid; grid-template-columns: 1.1fr 1.2fr; gap: 18px; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    .card h2 { margin: 0 0 12px; font-size: 17px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+
+    /* Menu Cards */
+    .menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; max-height: 520px; overflow-y: auto; padding-right: 4px; }
+    .dish { border: 1px solid #ece8e1; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; background: #fcfbf9; }
+    .dish.soldout { opacity: 0.55; }
+    .veg-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; border: 1.5px solid #2e7d32; position: relative; }
+    .veg-dot::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: #2e7d32; }
+    .nonveg-dot { border-color: #c62828; }
+    .nonveg-dot::after { background: #c62828; }
+    .dish-title { font-weight: 700; font-size: 14px; }
+    .dish-desc { font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+    .dish-foot { display: flex; justify-content: space-between; align-items: center; }
+
+    /* Chat */
+    #messages { height: 370px; overflow-y: auto; border: 1px solid #e6e2da; border-radius: 8px; padding: 12px; background: #faf8f5; margin-bottom: 10px; }
+    .msg { margin-bottom: 10px; padding: 9px 12px; border-radius: 10px; max-width: 88%; white-space: pre-line; line-height: 1.4; font-size: 14px; }
+    .user { background: var(--brand); color: #fff; margin-left: auto; border-bottom-right-radius: 2px; }
+    .bot { background: #fff; border: 1px solid #e6e2da; border-bottom-left-radius: 2px; }
+    .row { display: flex; gap: 8px; }
+    input { flex: 1; padding: 10px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+    button { padding: 8px 13px; border: none; border-radius: 6px; background: var(--brand); color: #fff; cursor: pointer; font-weight: 600; font-size: 13px; }
+    button:hover { background: var(--brand-dark); }
+    button.btn-sm { padding: 5px 9px; font-size: 12px; }
+    button.btn-green { background: #2e7d32; }
+    button.btn-amber { background: #ef6c00; }
+    button.btn-blue { background: #1565c0; }
+    button.btn-gray { background: #616161; }
+    button:disabled { background: #bdbdbd; cursor: not-allowed; }
+
+    /* Live Tracker */
+    .tracker-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eee; }
+    .steps { display: flex; justify-content: space-between; margin-top: 10px; gap: 4px; }
+    .step { flex: 1; text-align: center; padding: 6px 4px; border-radius: 6px; background: #eee; font-size: 12px; font-weight: 600; color: #666; }
+    .step.done { background: #2e7d32; color: #fff; }
+    .step.cancelled { background: #c62828; color: #fff; }
+
+    /* Kitchen POS */
+    .stats { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .stat-pill { background: #fff; padding: 10px 16px; border-radius: 8px; box-shadow: 0 1px 5px rgba(0,0,0,0.06); font-size: 14px; }
+    .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+    .ticket { border: 1px solid #e0dcd3; border-radius: 10px; padding: 12px; background: #fff; border-top: 5px solid var(--accent); }
+    .ticket.Ready { border-top-color: #2e7d32; }
+    .ticket.Collected { border-top-color: #757575; opacity: 0.78; }
+    .ticket.Cancelled { border-top-color: #c62828; opacity: 0.7; }
+    .badge { padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .Confirmed { background: #fff8e1; color: #8d6e00; }
+    .Preparing { background: #fff3e0; color: #e65100; }
+    .Ready { background: #e8f5e9; color: #1b5e20; }
+    .Collected { background: #eeeeee; color: #424242; }
+    .Cancelled { background: #ffebee; color: #b71c1c; }
+    .hidden { display: none; }
+    @media (max-width: 860px) { .grid-customer { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Spice & Hearth Kitchen</h1>
+      <small>Open 11:30 AM – 11:00 PM • 5% GST • Free Delivery ₹600+</small>
+    </div>
+    <div class="tabs">
+      <button id="tabCustomer" class="tab-btn active" onclick="switchTab('customer')">Customer Order & Track</button>
+      <button id="tabKitchen" class="tab-btn" onclick="switchTab('kitchen')">Kitchen & Counter POS</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <!-- CUSTOMER VIEW -->
+    <div id="viewCustomer" class="grid-customer">
+      <div class="card">
+        <h2>Today's Menu</h2>
+        <div id="menuGrid" class="menu-grid">Loading menu...</div>
+      </div>
+
+      <div class="card">
+        <h2>Order with Zara</h2>
+        <div id="messages">
+          <div class="msg bot">Namaste! Welcome to Spice & Hearth Kitchen. Tell me what you'd like to order, or click "+ Order" on any dish on the left.</div>
+        </div>
+        <div class="row">
+          <input id="chatInput" type="text" placeholder="Type your message to Zara..." onkeydown="if(event.key==='Enter') sendChat()" />
+          <button id="sendBtn" onclick="sendChat()">Send</button>
+        </div>
+
+        <div class="tracker-box">
+          <strong>Live Order Status Tracker</strong>
+          <div class="row" style="margin-top: 8px;">
+            <input id="trackInput" type="text" placeholder="Enter Order ID (e.g. ORD-501)" />
+            <button class="btn-blue" onclick="trackOrder()">Track</button>
+          </div>
+          <div id="trackResult" style="margin-top: 8px; font-size: 13px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KITCHEN / COUNTER POS VIEW -->
+    <div id="viewKitchen" class="hidden">
+      <div class="stats">
+        <div class="stat-pill">Active Orders: <strong id="statActive">0</strong></div>
+        <div class="stat-pill">Collected Today: <strong id="statCollected">0</strong></div>
+        <div class="stat-pill">Gross Sales: <strong id="statSales">₹0</strong></div>
+        <button onclick="loadOrders()">Refresh Tickets</button>
+      </div>
+      <div id="posGrid" class="pos-grid">Loading tickets...</div>
+    </div>
+  </div>
+
+  <script>
+    const sessionId = "sess-" + Math.random().toString(36).slice(2, 8);
+
+    function switchTab(tab) {
+      document.getElementById("viewCustomer").classList.toggle("hidden", tab !== "customer");
+      document.getElementById("viewKitchen").classList.toggle("hidden", tab !== "kitchen");
+      document.getElementById("tabCustomer").classList.toggle("active", tab === "customer");
+      document.getElementById("tabKitchen").classList.toggle("active", tab === "kitchen");
+      if (tab === "kitchen") loadOrders();
+    }
+
+    function appendMessage(text, cls) {
+      const box = document.getElementById("messages");
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+      return div;
+    }
+
+    function quickOrder(dishName) {
+      const input = document.getElementById("chatInput");
+      input.value = `I'd like to order ${dishName}`;
+      input.focus();
+    }
+
+    async function sendChat(customText) {
+      const input = document.getElementById("chatInput");
+      const text = (customText || input.value).trim();
+      if (!text) return;
+      input.value = "";
+      appendMessage(text, "user");
+      const thinking = appendMessage("Zara is typing...", "bot");
+
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, message: text })
+      });
+      const data = await res.json();
+      thinking.textContent = data.reply;
+
+      // Auto-fill tracker if Zara mentions a new ORD-XXX
+      const match = data.reply.match(/ORD-\d+/i);
+      if (match) {
+        document.getElementById("trackInput").value = match[0].toUpperCase();
+        trackOrder();
+      }
+      loadOrders();
+    }
+
+    async function loadMenu() {
+      const res = await fetch("/api/menu");
+      const data = await res.json();
+      document.getElementById("menuGrid").innerHTML = data.items.map(item => `
+        <div class="dish ${item.available ? "" : "soldout"}">
+          <div>
+            <div class="dish-title">
+              <span class="veg-dot ${item.veg ? "" : "nonveg-dot"}"></span>${item.name}
+            </div>
+            <div class="dish-desc">${item.desc}</div>
+          </div>
+          <div class="dish-foot">
+            <strong>₹${item.price}</strong>
+            <button class="btn-sm" ${item.available ? "" : "disabled"} onclick="quickOrder('${item.name}')">
+              ${item.available ? "+ Order" : "Sold Out"}
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function trackOrder() {
+      const oid = document.getElementById("trackInput").value.trim().toUpperCase();
+      if (!oid) return;
+      const res = await fetch(`/api/orders/${oid}`);
+      const data = await res.json();
+      const box = document.getElementById("trackResult");
+
+      if (!data.found) {
+        box.innerHTML = `<span style="color:#c62828;">${data.message}</span>`;
+        return;
+      }
+      const o = data.order;
+      const stages = ["Confirmed", "Preparing", "Ready", "Collected"];
+      const currentIdx = stages.indexOf(o.status);
+      const itemsText = o.items.map(i => `${i.quantity}x ${i.name}`).join(", ");
+
+      box.innerHTML = `
+        <div><strong>${o.order_id}</strong> (${o.customer_name} • ${o.order_type.toUpperCase()}) — ETA: ~${o.eta_minutes} mins</div>
+        <div style="color:#555; margin: 3px 0;">${itemsText} • Total: <strong>₹${o.grand_total}</strong></div>
+        <div class="steps">
+          ${o.status === "Cancelled"
+            ? `<div class="step cancelled">Order Cancelled</div>`
+            : stages.map((st, idx) => `<div class="step ${idx <= currentIdx ? "done" : ""}">${st}</div>`).join("")}
+        </div>
+      `;
+    }
+
+    async function setStatus(orderId, status) {
+      await fetch(`/api/orders/${orderId}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status })
+      });
+      await loadOrders();
+      if (document.getElementById("trackInput").value.trim().toUpperCase() === orderId) {
+        trackOrder();
+      }
+    }
+
+    async function loadOrders() {
+      const res = await fetch("/api/orders");
+      const data = await res.json();
+      const orders = data.orders;
+
+      const active = orders.filter(o => ["Confirmed", "Preparing", "Ready"].includes(o.status)).length;
+      const collected = orders.filter(o => o.status === "Collected").length;
+      const sales = orders.filter(o => o.status !== "Cancelled").reduce((s, o) => s + o.grand_total, 0);
+
+      document.getElementById("statActive").textContent = active;
+      document.getElementById("statCollected").textContent = collected;
+      document.getElementById("statSales").textContent = `₹${sales.toFixed(0)}`;
+
+      const grid = document.getElementById("posGrid");
+      if (!orders.length) {
+        grid.innerHTML = "<p>No orders yet.</p>";
+        return;
+      }
+
+      grid.innerHTML = orders.map(o => {
+        const itemsHtml = o.items.map(i => `<li>${i.quantity}x <strong>${i.name}</strong> (₹${i.line_total})</li>`).join("");
+        const closed = o.status === "Collected" || o.status === "Cancelled";
+        return `
+          <div class="ticket ${o.status}">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong>${o.order_id} • ${o.customer_name}</strong>
+              <span class="badge ${o.status}">${o.status}</span>
+            </div>
+            <div style="font-size:12px; color:#555; margin:4px 0;">
+              📞 ${o.phone || "N/A"} • <strong>${o.order_type.toUpperCase()}</strong> (${o.delivery_address})
+            </div>
+            <ul style="margin:8px 0; padding-left:18px; font-size:13px;">${itemsHtml}</ul>
+            ${o.notes ? `<div style="font-size:12px; color:#8d6e00; margin-bottom:6px;">Note: ${o.notes}</div>` : ""}
+            <div style="font-size:13px; margin-bottom:10px;">
+              Total: <strong>₹${o.grand_total}</strong> • ETA: ${o.eta_minutes} mins
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn-sm btn-amber" ${closed || o.status !== "Confirmed" ? "disabled" : ""} onclick="setStatus('${o.order_id}', 'Preparing')">Start Cooking</button>
+              <button class="btn-sm btn-blue" ${closed || o.status === "Ready" ? "disabled" : ""} onclick="setStatus('${o.order_id}', 'Ready')">Mark Ready</button>
+              <button class="btn-sm btn-green" ${closed ? "disabled" : ""} onclick="setStatus('${o.order_id}', 'Collected')">Collected</button>
+              <button class="btn-sm btn-gray" ${closed ? "disabled" : ""} onclick="setStatus('${o.order_id}', 'Cancelled')">Cancel</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    loadMenu();
+    loadOrders();
+  </script>
+</body>
+</html>

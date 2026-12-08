@@ -1,0 +1,6 @@
+@"
+.env
+.venv/
+__pycache__/
+orders_db.json
+"@ | Out-File -Encoding utf8 .gitignore
